@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistem Informasi Data Mahasiswa</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f3f5f9;color:#263238}
+.container{max-width:1050px;margin:35px auto;padding:20px}
+.card{background:white;border-radius:12px;padding:25px;box-shadow:0 5px 20px #17255412}
+.auth{max-width:420px;margin:55px auto}.hidden{display:none!important}
+h1,h2{margin-top:0;color:#173b68}label{display:block;margin:13px 0 6px;font-weight:bold}
+input,select{width:100%;padding:11px;border:1px solid #ccd3df;border-radius:7px;font-size:15px}
+button{border:0;border-radius:7px;padding:10px 15px;background:#245da8;color:white;cursor:pointer;font-size:14px}
+button:hover{opacity:.9}.secondary{background:#687789}.danger{background:#c0392b}.success{background:#198754}
+.actions{display:flex;gap:8px;flex-wrap:wrap}.muted{color:#667085;font-size:14px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.form-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.form-grid .full{grid-column:1/-1}.search{max-width:320px}
+table{width:100%;border-collapse:collapse;margin-top:18px;background:white}
+th,td{padding:12px;border-bottom:1px solid #e5e7eb;text-align:left;font-size:14px}
+th{background:#edf3fb;color:#173b68}.message{padding:10px;border-radius:7px;margin:12px 0;background:#eef6ff;color:#174a7e}
+@media(max-width:650px){.container{margin:10px auto;padding:10px}.form-grid{grid-template-columns:1fr}table{display:block;overflow-x:auto}.auth{margin:25px auto}}
+</style>
+</head>
+<body>
+<div class="container">
+  <section id="authSection" class="card auth">
+    <h1>Sistem Informasi Mahasiswa</h1>
+    <p class="muted">Silakan masuk atau buat akun untuk melanjutkan.</p>
+    <div id="loginBox">
+      <h2>Login</h2>
+      <label for="loginUser">Username</label><input id="loginUser" autocomplete="username" placeholder="Masukkan username">
+      <label for="loginPass">Password</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="Masukkan password">
+      <button style="width:100%;margin-top:18px" onclick="login()">Login</button>
+      <p class="muted">Belum punya akun? <a href="#" onclick="showRegister();return false">Daftar di sini</a></p>
+    </div>
+    <div id="registerBox" class="hidden">
+      <h2>Register</h2>
+      <label for="regUser">Username</label><input id="regUser" autocomplete="username" placeholder="Buat username">
+      <label for="regPass">Password</label><input id="regPass" type="password" autocomplete="new-password" placeholder="Buat password">
+      <label for="regPass2">Konfirmasi Password</label><input id="regPass2" type="password" autocomplete="new-password" placeholder="Ulangi password">
+      <button style="width:100%;margin-top:18px" onclick="register()">Buat Akun</button>
+      <p class="muted">Sudah punya akun? <a href="#" onclick="showLogin();return false">Login di sini</a></p>
+    </div>
+    <div id="authMessage" aria-live="polite"></div>
+  </section>
+
+  <section id="appSection" class="hidden">
+    <div class="top">
+      <div><h1>Dashboard Data Mahasiswa</h1><div class="muted">Selamat datang, <strong id="welcomeName"></strong></div></div>
+      <button class="secondary" onclick="logout()">Logout</button>
+    </div>
+    <div class="card">
+      <h2 id="formTitle">Tambah Data Mahasiswa</h2>
+      <form id="studentForm" onsubmit="saveStudent(event)">
+        <div class="form-grid">
+          <div><label for="nim">NIM</label><input id="nim" required placeholder="Contoh: 20250040147"></div>
+          <div><label for="nama">Nama Mahasiswa</label><input id="nama" required placeholder="Nama lengkap"></div>
+          <div><label for="prodi">Program Studi</label><input id="prodi" required placeholder="Contoh: Teknik Informatika"></div>
+          <div><label for="email">Email</label><input id="email" type="email" required placeholder="nama@email.com"></div>
+          <div class="full actions">
+            <button type="submit" id="saveButton">Simpan Data</button>
+            <button type="button" class="secondary hidden" id="cancelButton" onclick="resetForm()">Batal Edit</button>
+          </div>
+        </div>
+      </form>
+      <div id="appMessage" aria-live="polite"></div>
+    </div>
+    <div class="card" style="margin-top:20px">
+      <div class="top"><h2>Daftar Mahasiswa</h2><input class="search" id="searchInput" placeholder="Cari NIM atau nama..." oninput="renderStudents()"></div>
+      <div class="muted" id="totalData"></div>
+      <table>
+        <thead><tr><th>No.</th><th>NIM</th><th>Nama</th><th>Program Studi</th><th>Email</th><th>Aksi</th></tr></thead>
+        <tbody id="studentRows"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+<script>
+const USERS_KEY = "sim_users";
+const STUDENTS_KEY = "sim_students";
+const SESSION_KEY = "sim_session";
+let editingId = null;
+
+function getUsers(){return JSON.parse(localStorage.getItem(USERS_KEY) || "[]")}
+function getStudents(){return JSON.parse(localStorage.getItem(STUDENTS_KEY) || "[]")}
+function setMessage(id,text,type="info"){
+  const el=document.getElementById(id);
+  el.textContent=text;
+  el.className="message";
+  if(type==="error") el.style.background="#fff0f0",el.style.color="#a12626";
+  else if(type==="success") el.style.background="#eaf8ef",el.style.color="#176b36";
+  else el.style.background="#eef6ff",el.style.color="#174a7e";
+}
+function clearMessage(id){const el=document.getElementById(id);el.textContent="";el.className=""}
+function showRegister(){document.getElementById("loginBox").classList.add("hidden");document.getElementById("registerBox").classList.remove("hidden");clearMessage("authMessage")}
+function showLogin(){document.getElementById("registerBox").classList.add("hidden");document.getElementById("loginBox").classList.remove("hidden");clearMessage("authMessage")}
+function register(){
+  const username=document.getElementById("regUser").value.trim();
+  const password=document.getElementById("regPass").value;
+  const confirm=document.getElementById("regPass2").value;
+  if(!username||!password||!confirm)return setMessage("authMessage","Semua kolom wajib diisi.","error");
+  if(password.length<6)return setMessage("authMessage","Password minimal 6 karakter.","error");
+  if(password!==confirm)return setMessage("authMessage","Konfirmasi password tidak sama.","error");
+  const users=getUsers();
+  if(users.some(u=>u.username.toLowerCase()===username.toLowerCase()))return setMessage("authMessage","Username sudah digunakan.","error");
+  users.push({username,password});
+  localStorage.setItem(USERS_KEY,JSON.stringify(users));
+  document.getElementById("regUser").value="";
+  document.getElementById("regPass").value="";
+  document.getElementById("regPass2").value="";
+  showLogin();setMessage("authMessage","Registrasi berhasil. Silakan login.","success");
+}
+function login(){
+  const username=document.getElementById("loginUser").value.trim();
+  const password=document.getElementById("loginPass").value;
+  const user=getUsers().find(u=>u.username===username&&u.password===password);
+  if(!user)return setMessage("authMessage","Username atau password salah.","error");
+  sessionStorage.setItem(SESSION_KEY,username);
+  openApp();
+}
+function openApp(){
+  const username=sessionStorage.getItem(SESSION_KEY);
+  if(!username)return;
+  document.getElementById("authSection").classList.add("hidden");
+  document.getElementById("appSection").classList.remove("hidden");
+  document.getElementById("welcomeName").textContent=username;
+  renderStudents();
+}
+function logout(){
+  sessionStorage.removeItem(SESSION_KEY);
+  document.getElementById("appSection").classList.add("hidden");
+  document.getElementById("authSection").classList.remove("hidden");
+  document.getElementById("loginPass").value="";
+  resetForm();showLogin();
+}
+function saveStudent(event){
+  event.preventDefault();
+  const student={
+    nim:document.getElementById("nim").value.trim(),
+    nama:document.getElementById("nama").value.trim(),
+    prodi:document.getElementById("prodi").value.trim(),
+    email:document.getElementById("email").value.trim()
+  };
+  let students=getStudents();
+  if(students.some(s=>s.nim.toLowerCase()===student.nim.toLowerCase()&&s.id!==editingId))
+    return setMessage("appMessage","NIM sudah terdaftar. Gunakan NIM yang berbeda.","error");
+  if(editingId){
+    students=students.map(s=>s.id===editingId?{...s,...student}:s);
+    setMessage("appMessage","Data mahasiswa berhasil diperbarui.","success");
+  }else{
+    students.push({id:String(Date.now())+"_"+Math.random().toString(16).slice(2),...student});
+    setMessage("appMessage","Data mahasiswa berhasil ditambahkan.","success");
+  }
+  localStorage.setItem(STUDENTS_KEY,JSON.stringify(students));
+  resetForm();renderStudents();
+}
+function renderStudents(){
+  const query=(document.getElementById("searchInput").value||"").toLowerCase();
+  const students=getStudents().filter(s=>s.nim.toLowerCase().includes(query)||s.nama.toLowerCase().includes(query));
+  const tbody=document.getElementById("studentRows");
+  tbody.innerHTML="";
+  document.getElementById("totalData").textContent="Jumlah data: "+students.length;
+  if(students.length===0){tbody.innerHTML='<tr><td colspan="6">Belum ada data mahasiswa.</td></tr>';return}
+  students.forEach((s,index)=>{
+    const tr=document.createElement("tr");
+    [index+1,s.nim,s.nama,s.prodi,s.email].forEach(value=>{
+      const td=document.createElement("td");td.textContent=value;tr.appendChild(td);
+    });
+    const action=document.createElement("td");
+    const edit=document.createElement("button");edit.textContent="Edit";edit.className="success";edit.onclick=()=>editStudent(s.id);
+    const del=document.createElement("button");del.textContent="Hapus";del.className="danger";del.style.marginLeft="6px";del.onclick=()=>deleteStudent(s.id);
+    action.append(edit,del);tr.appendChild(action);tbody.appendChild(tr);
+  });
+}
+function editStudent(id){
+  const s=getStudents().find(item=>item.id===id);if(!s)return;
+  editingId=id;
+  document.getElementById("nim").value=s.nim;
+  document.getElementById("nama").value=s.nama;
+  document.getElementById("prodi").value=s.prodi;
+  document.getElementById("email").value=s.email;
+  document.getElementById("formTitle").textContent="Edit Data Mahasiswa";
+  document.getElementById("saveButton").textContent="Simpan Perubahan";
+  document.getElementById("cancelButton").classList.remove("hidden");
+  document.getElementById("nim").focus();
+}
+function deleteStudent(id){
+  if(!confirm("Yakin ingin menghapus data mahasiswa ini?"))return;
+  localStorage.setItem(STUDENTS_KEY,JSON.stringify(getStudents().filter(s=>s.id!==id)));
+  if(editingId===id)resetForm();
+  setMessage("appMessage","Data mahasiswa berhasil dihapus.","success");
+  renderStudents();
+}
+function resetForm(){
+  document.getElementById("studentForm").reset();editingId=null;
+  document.getElementById("formTitle").textContent="Tambah Data Mahasiswa";
+  document.getElementById("saveButton").textContent="Simpan Data";
+  document.getElementById("cancelButton").classList.add("hidden");
+}
+if(sessionStorage.getItem(SESSION_KEY))openApp();
+</script>
+</body>
+</html>
